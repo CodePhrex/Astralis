@@ -1,0 +1,33 @@
+name: Verified auto-merge
+on:
+  workflow_run:
+    workflows: ["Astralis CI"]
+    types: [completed]
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  merge:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify tested revision and request merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fail closed if any CI job did not succeed.
+          gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[].conclusion' > conclusions.txt
+          test -s conclusions.txt
+          if grep -vx success conclusions.txt; then exit 1; fi
+          # Only same-repository, non-draft PRs targeting main at the tested SHA.
+          prs=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&base=main&per_page=100" --jq '.[] | select(.draft == false) | [.number,.head.sha,.head.repo.full_name] | @tsv')
+          while IFS=$'\t' read -r number sha repo; do
+            [[ "$sha" == "$HEAD_SHA" && "$repo" == "$GH_REPO" ]] || continue
+            [[ "$number" =~ ^[0-9]+$ ]] || exit 1
+            gh pr merge "$number" --repo "$GH_REPO" --auto --squash --match-head-commit "$HEAD_SHA"
+          done <<< "$prs"
