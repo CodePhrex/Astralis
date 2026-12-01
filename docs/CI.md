@@ -1,0 +1,5 @@
+# CI and verified auto-merge
+
+The privileged auto-merge workflow runs only on completion of `Astralis CI`, for a successful pull_request run from this repository. It checks that every reported job succeeded and that the current non-draft PR targeting main still matches the tested head SHA. It never checks out PR code or consumes PR artifacts. Fork PRs require manual review.
+
+Before activating application auto-merge, configure a main branch ruleset requiring pull requests and the stable `CI gate` status check from GitHub Actions, require branches to be up to date, and disallow bypasses where practical. The future `Astralis CI` workflow must run on every PR revision, use read-only permissions, and have a final always-running CI gate job depending on every mandatory lint, typecheck, build, test and security job; it must fail if any dependency fails or is skipped. Do not use dummy passing checks. Test on a disposable PR before relying on unattended merges. GitHub token write access must be allowed by repository/organization policy. Auto-merge requests are squash merges. The workflow must be present on main before workflow_run events can trigger it.
