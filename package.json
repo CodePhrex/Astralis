@@ -5,7 +5,12 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "lint": "node --check src/numerology.js && node --check src/app.js && node --check scripts/build.js && node --check src/birth-time.js",
-    "build": "node scripts/build.js"
+    "lint": "node scripts/source-policy.js lint",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node scripts/build.js",
+    "security": "node scripts/source-policy.js security && npm audit --audit-level=moderate"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3"
   }
 }

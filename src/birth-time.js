@@ -1,6 +1,7 @@
 // Resolve local wall-clock minutes using runtime IANA time-zone data.
 // Search all possible UTC minutes in the supported modern offset range.
 // Historical sub-minute offsets are deliberately unsupported.
+/** @param {string} date @param {string} time @param {string} zone */
 export function resolveBirthTime(date,time,zone) {
  if (!time) return {status:"unknown",candidates:[]};
  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}$/.test(time)) throw new Error("Invalid birth date or time");
