@@ -29,10 +29,16 @@ jobs:
             test "$(awk -F '\t' -v name="$job" '$1 == name && $2 == "success" {count++} END {print count+0}' jobs.tsv)" = 1
           done
           awk -F '\t' 'NF != 2 || $2 != "success" {bad=1} END {exit bad+0}' jobs.tsv
-          # Only same-repository, non-draft PRs targeting main at the tested SHA.
-          prs=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&base=main&per_page=100" --jq '.[] | select(.draft == false) | [.number,.head.sha,.head.repo.full_name] | @tsv')
-          while IFS=$'\t' read -r number sha repo; do
-            [[ "$sha" == "$HEAD_SHA" && "$repo" == "$GH_REPO" ]] || continue
-            [[ "$number" =~ ^[0-9]+$ ]] || exit 1
-            gh pr merge "$number" --repo "$GH_REPO" --auto --squash --match-head-commit "$HEAD_SHA"
-          done <<< "$prs"
+          # Match the PR number and base revision recorded on the completed run.
+          # Reject ambiguous or missing associations; never search by head alone.
+          linked=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '.pull_requests[] | select(.base.ref == "main") | [.number,.head.sha,.base.sha] | @tsv')
+          [[ -n "$linked" && "$linked" != *$'\n'* ]] || exit 1
+          IFS=$'\t' read -r number tested_head tested_base <<< "$linked"
+          [[ "$number" =~ ^[0-9]+$ && "$tested_head" == "$HEAD_SHA" && "$tested_base" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          current_base=$(gh api "repos/$GH_REPO/branches/main" --jq '.commit.sha')
+          [[ "$current_base" == "$tested_base" ]] || exit 1
+          current=$(gh api "repos/$GH_REPO/pulls/$number" --jq 'select(.state == "open" and .draft == false and .base.ref == "main" and .mergeable_state == "clean") | [.head.sha,.head.repo.full_name,.base.sha,.base.repo.full_name] | @tsv')
+          [[ -n "$current" ]] || exit 0
+          IFS=$'\t' read -r sha repo base_sha base_repo <<< "$current"
+          [[ "$sha" == "$HEAD_SHA" && "$repo" == "$GH_REPO" && "$base_sha" == "$tested_base" && "$base_repo" == "$GH_REPO" ]] || exit 1
+          gh pr merge "$number" --repo "$GH_REPO" --auto --squash --match-head-commit "$HEAD_SHA"
