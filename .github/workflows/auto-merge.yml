@@ -16,14 +16,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
           # Fail closed if any CI job did not succeed.
-          gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[].conclusion' > conclusions.txt
-          test -s conclusions.txt
-          if grep -vx success conclusions.txt; then exit 1; fi
+          gh api --paginate "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" --jq '.jobs[] | [.name,.conclusion] | @tsv' > jobs.tsv
+          test -s jobs.tsv
+          for job in lint typecheck build test security "CI gate"; do
+            test "$(awk -F '\t' -v name="$job" '$1 == name && $2 == "success" {count++} END {print count+0}' jobs.tsv)" = 1
+          done
+          awk -F '\t' 'NF != 2 || $2 != "success" {bad=1} END {exit bad+0}' jobs.tsv
           # Only same-repository, non-draft PRs targeting main at the tested SHA.
           prs=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&base=main&per_page=100" --jq '.[] | select(.draft == false) | [.number,.head.sha,.head.repo.full_name] | @tsv')
           while IFS=$'\t' read -r number sha repo; do
